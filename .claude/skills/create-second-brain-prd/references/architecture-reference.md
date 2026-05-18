@@ -18,13 +18,24 @@ This is a deliberate architectural choice. The Memory Layer represents *you* —
   USER.md          ← User profile, account IDs, integration config, preferences, team info
   MEMORY.md        ← Key decisions, lessons learned, active projects, important facts (must stay concise — loaded into every conversation)
   HEARTBEAT.md     ← Checklist of what the heartbeat should monitor
-  HABITS.md        ← Customizable pillars for daily improvement tracking
+  HABITS.md        ← Customizable pillars for daily improvement tracking (omitted if §4f = Disabled)
   daily/           ← Append-only timestamped logs (YYYY-MM-DD.md per day)
   drafts/
     active/        ← Pending reply drafts awaiting send
     sent/          ← Captured replies (used for voice-matching RAG)
     expired/       ← Drafts >24h old with no reply
+  state/           ← Canonical state — losing this loses data
+    heartbeat-state.json   ← Snapshot baselines for state diffing
+    chat.db                ← SQLite — chat-interface session history (Phase 8, if enabled)
+  .cache/          ← Derived data — regenerable from sources; safe to exclude from backups
+    memory-index.db        ← SQLite + sqlite-vec — Memory Layer RAG index (Phase 4)
+  .env             ← API tokens (Linear, Slack, Gmail OAuth, etc.) — gitignored by being outside any repo
 ```
+
+**File-class rules** (apply throughout the architecture):
+- `state/` = canonical, must be backed up (per §9 backup strategy)
+- `.cache/` = derived from canonical sources, safe to exclude from backups to save space — the embedding pipeline rebuilds it from the markdown files
+- The FastEmbed ONNX model cache stays at `~/.cache/fastembed/` (FastEmbed's default — shared across projects on the machine, ~80MB, no need to relocate)
 
 Why local files: zero latency, no API auth, no rate limits, native LLM read/write.
 
@@ -239,8 +250,10 @@ Pipeline: Markdown files → chunking (~400 tokens, overlapping) → FastEmbed O
 - **SQLite**: sqlite-vec for vectors, FTS5 for keywords
 - **Postgres**: pgvector for vectors, tsvector+GIN for keywords
 - Key files: `db.py` (abstraction), `embeddings.py`, `memory_index.py`, `memory_search.py`
-- Incremental: only changed files re-indexed
-- Scope: paths under `Dynamous/Memory/` *excluding* the Wiki directory
+- **Index DB location**: `~/.claude/SecondBrain/.cache/memory-index.db` (SQLite + sqlite-vec). The `.cache/` location is deliberate — it's a derived artifact, regenerable from the markdown files, and can be excluded from backups.
+- **Embedding model cache**: `~/.cache/fastembed/` (FastEmbed's default; OS-level shared cache, ~80MB)
+- Incremental: only changed files re-indexed (by mtime)
+- Scope: paths under `~/.claude/SecondBrain/` *excluding* `.cache/`, `state/`, and `.env`
 
 #### Wiki Navigation (Index-Driven Traversal over Knowledge Layer)
 Used for structured, curated content: the Wiki's entity pages, concept pages, summaries. Because the Wiki maintains its own structure (`index.md` + cross-links), embeddings are unnecessary at moderate scale (~hundreds of pages).
@@ -278,7 +291,7 @@ Scheduled script at `.claude/scripts/heartbeat.py`:
 - Notifications: Windows Toast / macOS osascript / Linux notify-send + Slack
 - State diffing: build_snapshot() → diff_snapshot() → only notify on changes
 - Cost: ~$0.05/run (vs $0.38 with MCP tool calls)
-- State: `.claude/data/state/heartbeat-state.json`
+- State: `~/.claude/SecondBrain/state/heartbeat-state.json`
 
 ### Wiki Maintenance (Two-Tier: Lint + Audit)
 
@@ -337,7 +350,7 @@ Located at `.claude/chat/`:
 - Slack DM or @mention → platform-agnostic message → Agent SDK conversation → response
 - Each thread = separate persistent conversation (survives restarts)
 - PlatformAdapter protocol: SlackAdapter today, extensible to Discord/Teams
-- Session store: SQLite database at `.claude/data/chat.db`
+- Session store: SQLite database at `~/.claude/SecondBrain/state/chat.db` (canonical conversation history — back this up)
 - Socket Mode: outbound WebSocket, no public URL needed
 
 ### Security (Three Layers)

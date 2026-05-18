@@ -39,21 +39,26 @@ Generate a personalized Product Requirements Document for building an AI Second 
 
    If the user is *not* in a project directory (e.g., they ran the skill from their home folder), skip this step.
 
-4. **Research ALL tools and APIs** — Do not assume familiarity with any platform or library. Even common APIs like Gmail or Slack have nuances, rate limits, and SDK-specific patterns that matter for implementation. For every tool in the user's stack, do web research to ensure the PRD contains accurate, specific guidance.
+4. **Research ALL tools and APIs** — Do not assume familiarity with any platform or library. Even common APIs like Gmail or Slack have nuances, rate limits, and SDK-specific patterns that matter for implementation. For every tool in the user's stack, do web research (`WebSearch`/`WebFetch`) to ensure the PRD contains accurate, specific guidance.
 
-   **Always research these core dependencies:**
-   - **Claude Agent SDK** — How to create conversations, system_prompt presets, setting_sources, allowed_tools, streaming responses, credential handling
-   - **FastEmbed** — ONNX model loading, batch embedding API, model cache configuration, supported models
-   - **Hook system** — Claude Code hook types (PreToolUse, PostToolUse, etc.), callback signatures, settings.json configuration
+   **Always research these core dependencies** (one search each minimum):
+   - **Claude Agent SDK** — current API for creating conversations, system_prompt presets, setting_sources, allowed_tools, streaming responses, credential handling
+   - **FastEmbed** — current ONNX model API, batch embedding, model cache configuration, supported models
+   - **Hook system** — current Claude Code hook types (SessionStart, PreCompact, etc.), callback signatures, settings.json configuration
 
-   **For every platform the user selected (Gmail, Slack, Linear, HubSpot, etc.):**
-   - Authentication method (OAuth2 flow, API tokens, bot tokens, etc.)
-   - Key SDK/library to use (e.g., google-api-python-client, slack_sdk, etc.)
-   - The specific API endpoints needed for the user's top tasks
-   - Platform-specific setup requirements (e.g., Slack Socket Mode needs an App Token + Bot Token, Gmail needs OAuth consent screen published to Production for custom domains)
-   - Rate limits, pagination patterns, and common gotchas
+   **Per-platform research checklist** — for *each* platform the user selected in §2, you must produce at least one specific finding under each of these five categories before generating Phase 5. Don't skip categories; if research surfaces nothing notable in one, write "nothing notable — defaults apply" so it's clear you checked.
 
-   **The goal:** Every phase in the PRD should contain enough technical specificity that a coding agent can implement it without guessing. Don't bloat the PRD with raw research - distill it into actionable implementation notes per phase.
+   | Category | What to find |
+   |---|---|
+   | **Auth method** | OAuth2 flow / API tokens / bot tokens / Socket Mode app token. Where credentials are issued; what scopes are needed for the user's top tasks. |
+   | **SDK / client choice** | Official MCP server (preferred when available), official SDK, or `gh`-style CLI. Pick one and justify in a phrase. |
+   | **Specific endpoints / methods needed for §3 top tasks** | Concrete: `users.lookupByEmail`, `conversations.history`, etc. — not "Slack API." |
+   | **Setup gotchas** | Things the user *will* hit: OAuth consent screen state, Socket Mode requiring two tokens, rate-limit-related scope choices, IP allowlists. |
+   | **Rate limits + pagination pattern** | Documented limits and whether the integration needs to handle pagination/backoff in code or via SDK. |
+
+   **Where the findings go in the PRD:** emit one **Per-Platform Research Findings** section near the top of the PRD (after the Project Discovery section, before Phase 1), with one table per platform — five rows, one per category above. Phase 5 references this table; it must **not** restate the same findings. Phase 5 only adds integration-specific implementation choices not in the table: file paths, CLI subcommand names, a one-phrase justification for the SDK/client choice. Findings the agent can't make actionable get dropped.
+
+   **The goal:** Every phase in the PRD should contain enough technical specificity that a coding agent can implement it without guessing. The research table is the source of truth for *what to integrate with*; Phase 5 is the source of truth for *how to wire it into this build*.
 
 5. **Generate the PRD** — Create a phased build plan at the output path ($1, or `.agent/plans/second-brain-prd.md` if not specified) with these sections:
 
@@ -65,6 +70,15 @@ The output PRD should have:
 - Project name (personalized: "[User's Name]'s Second Brain")
 - Date generated
 - Summary: 1-2 sentences based on their top tasks
+
+**Project Discovery Findings** (only if Phase 2 is included)
+- One short paragraph identifying the project's stack and active themes (from workflow step 3)
+- A list of 3–7 candidate seed entities for the wiki, each citing existing project docs as sources (synthesis, not duplication)
+
+**Per-Platform Research Findings** (one section, one table per platform from §2)
+- Five rows per platform: Auth method | SDK/client choice | Endpoints/methods | Setup gotchas | Rate limits + pagination
+- This is the *source of truth* for integration specifics. Phase 5 references it.
+- If research surfaces nothing notable for a row, write "nothing notable — defaults apply" so it's clear the row was checked.
 
 **Phase 1: Foundation (Memory Layer — Hot Context)**
 - **Location**: `~/.claude/SecondBrain/` — user-global, *not* inside any project. This placement is mandatory; do not vary it. It makes the Memory Layer structurally incapable of being committed to any project repo.
@@ -107,8 +121,8 @@ The output PRD should have:
 - Key files, estimated complexity: Medium
 
 **Phase 5: Integrations (Their Top 3 First)**
-- Use their "Integration Priority" rankings
-- For each: auth setup, API module, registry entry, query.py subcommand
+- Use their "Integration Priority" rankings (§10)
+- For each integration: cite the **Per-Platform Research Findings** table near the top of the PRD — do not restate auth/SDK/endpoints/etc. Add only what isn't in the table: file path under `<project>/.claude/scripts/integrations/`, CLI subcommand name (`query.py <name> ...`), one-phrase SDK-choice justification, registry entry
 - Reference the integration_template.py pattern
 - Key files per integration, estimated complexity: Medium per integration
 
@@ -125,7 +139,7 @@ The output PRD should have:
 
 **Phase 7: Proactive Systems (Heartbeat + Reflection + Wiki Maintenance)**
 - Heartbeat: gather data from integrations → Claude reasons → notify
-- Set schedule based on their proactivity level
+- **Schedule from §4b (active hours) and §4c (cadence)** — encode in the launchd plist / cron / Task Scheduler entry generated by Phase 10. Outside active hours: no polling, no notifications. Use the cadence directly; do not pick your own default.
 - Daily reflection (`memory_reflect.py`): two outputs — (a) promote important daily-log items to MEMORY.md (working memory), and (b) if Phase 2 was included, append wiki-worthy candidates (synthesizable insights, recurring entities, decisions) to `Wiki/_review_queue.md` for the user to act on via `/wiki-file` or `/wiki-ingest`. Never auto-edit the wiki from logs.
 - Map their proactivity level choice to specific heartbeat behaviors
 - **Wiki maintenance** (only if Phase 2 was included), split into two jobs:
@@ -139,12 +153,13 @@ The output PRD should have:
   - **`wiki_audit.py`** (LLM-based, runs weekly, samples a rotating subset): contradictions, stale claims, missing cross-references the linter can't infer, gap suggestions. Writes `Wiki/_audit_report.md`. Cap pages-per-run so cost stays bounded (~$0.50/audit).
   - Neither script modifies wiki pages directly — they only write reports. The user approves changes via the agent
 - **Draft management**: Heartbeat scans platforms for messages needing a reply, generates drafts in the user's voice (stored in `drafts/active/`), tracks lifecycle (active → sent → expired after 24h), uses RAG on `drafts/sent/` for voice-matching
-- **Habits tracking**: HABITS.md with customizable pillars, auto-detection rules for objective achievements, daily reset by heartbeat, late-day nudges for unchecked pillars
+- **Habits tracking** (conditional on §4f — default Enabled): HABITS.md with customizable pillars, auto-detection rules for objective achievements, daily reset by heartbeat, late-day nudges for unchecked pillars. If §4f = Disabled, omit HABITS.md and skip this subsection entirely.
+- **Notification destination** from §4d (multi-select): scaffold each enabled channel. OS toast = `osascript`/`notify-send`/Windows toast. Slack DM = post to the user's own Slack DM via the Slack integration. Email digest = batch-summary email to themselves via Gmail integration. "None" = the heartbeat only writes to the daily log, no proactive ping.
 - Key files, estimated complexity: High
 
 **Phase 8: Chat Interface (Optional)**
-- Only include if they checked Chat/Messaging in platforms
-- Slack/Discord bot with persistent conversations
+- **Gated by §4e, not §2.** Only include if §4e = "Two-way Slack" or another two-way option. If §4e = "Notify only" (the default), **skip this phase entirely and renumber** — having Slack in §2 alone is *not* enough; that just means the user *uses* Slack, not that they want a bot to talk back.
+- Slack/Discord bot with persistent conversations (per which two-way option was selected)
 - Platform adapter pattern for extensibility
 - Key files, estimated complexity: High
 
@@ -156,10 +171,15 @@ The output PRD should have:
 - Key files, estimated complexity: Medium
 
 **Phase 10: Deployment**
-- Based on their Infrastructure answers
-- Local: OS scheduler setup (Windows Task Scheduler / cron / launchd)
+- Based on their Infrastructure answers (§9)
+- Local: OS scheduler setup (Windows Task Scheduler / cron / launchd) — schedules use §4b/4c values, no defaults
 - If VPS: server setup, vault sync, SSH tunnel
-- Cost estimate based on their choices
+- **Backup wiring** based on §9's backup-strategy answer:
+  - "Already covered" → no action; just confirm the path is included in the user's existing backup
+  - "Cloud sync" → instructions to point the cloud folder at `~/.claude/SecondBrain/` (symlink if needed)
+  - "Auto-commit git repo" → scaffold a daily `git -C ~/.claude/SecondBrain commit -am ...` + `git push` job in the OS scheduler
+  - "Later" / "Other" → flag prominently in the PRD as an open item with risk language
+- **Do not include a marginal cost estimate.** Most users are on Claude Max where heartbeat/audit costs are subscription-covered. If the user explicitly asks for a cost projection later, surface it as a separate `/cost-estimate` task — not part of the PRD.
 
 **Each phase includes:**
 - What to build (1-2 sentences)
@@ -177,7 +197,11 @@ The output PRD should have:
 ## Personalization Rules
 
 - Use THEIR platform names everywhere (not generic "email" — use "Gmail" if that's what they chose)
-- Map their proactivity level to concrete behaviors:
+- Map §4a (proactivity level) to concrete behaviors below; map §4b (active hours) and §4c (cadence) directly into the Phase 7 heartbeat schedule and the Phase 10 scheduler entries (launchd/cron/Task Scheduler). Use the user's exact values — never substitute a default.
+- §4d (notification channels) drives Phase 7 — scaffold one delivery path per checked channel; "None" means no proactive ping
+- §4e (two-way chat) is the **only** gate for Phase 8. Slack in §2 ≠ Phase 8. Default behavior: skip Phase 8.
+- §4f (habits) gates Phase 7.4. Default behavior: include. Skip only if explicitly Disabled.
+- §9 backup-strategy answer drives Phase 10's "Backup wiring" subsection — no defaults, just wire what the user picked
   - Observer → heartbeat notifications only, no drafting, no habit tracking
   - Advisor → heartbeat + draft emails/messages for review, habit tracking with suggestions but no auto-check
   - Assistant → heartbeat + drafts + auto-organize files + auto-log, habit auto-detection for objective pillars

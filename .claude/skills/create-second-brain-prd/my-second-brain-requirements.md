@@ -50,12 +50,53 @@ Examples:
 
 ## 4. Proactivity Level
 
-How bold should your agent be? Pick one:
+### 4a. How bold should your agent be?
 
 - [ ] **Observer** - Notify only, never take action
 - [x] **Advisor** - Draft things for my review, but never send or post
 - [ ] **Assistant** - Act on low-risk items (log notes, organize files), ask for high-risk
 - [ ] **Partner** - Act autonomously on most things, ask only for irreversible actions
+
+### 4b. Active hours
+
+When should the heartbeat run? Outside these hours it's silent — no polling, no notifications. Use 24h format in your local timezone.
+
+- **Start:** ___ (e.g. `07:00`)
+- **End:** ___ (e.g. `22:00`)
+- **Days:** [ ] Weekdays only [ ] Every day [ ] Custom: ___
+
+### 4c. Heartbeat cadence
+
+How often during active hours? Faster = more responsive but more reasoning calls. On a Claude Max subscription these are free at the margin; on API billing each run costs cents.
+
+- [ ] **Every 15 minutes** — most responsive. Use if you need near-real-time draft generation.
+- [ ] **Every 30 minutes** (default) — balanced.
+- [ ] **Every 60 minutes** — slower workflows or smaller stacks.
+- [ ] **Custom interval (minutes):** ___
+
+### 4d. How should the agent reach you?
+
+When the heartbeat surfaces something worth attention, where should it land? Check all that apply:
+
+- [ ] **OS notification** — macOS toast / Linux notify-send / Windows toast (only visible when you're at your machine)
+- [ ] **Slack DM** — sends a DM to yourself on Slack (requires Slack in §2)
+- [ ] **Email digest** — daily/weekly batch summary to your own inbox (requires Gmail in §2)
+- [ ] **None** — write to daily log only; no proactive ping (pull-not-push)
+
+### 4e. Two-way chat interface?
+
+Beyond notifications, do you want to *talk back* to the agent via a chat platform — DM/@mention the bot, get responses with context from your memory and wiki?
+
+- [ ] **Notify only** (default) — heartbeat surfaces things; you respond by opening Claude Code or your editor
+- [ ] **Two-way Slack** — requires Slack in §2 with Socket Mode + appropriate scopes (the build plan will scaffold this)
+- [ ] **Two-way Discord / Teams / other:** ___
+
+### 4f. Daily habit tracking?
+
+The heartbeat can track 3–5 daily "pillars" (e.g., main project, learning, health). It archives yesterday's checklist, creates a fresh one each morning, and nudges late in the day for unchecked items. Inspired by Atomic Habits.
+
+- [x] **Enabled** (default) — pillars filled in during Phase 7 of the build
+- [ ] **Disabled** — skip the habits feature entirely
 
 ---
 
@@ -201,6 +242,13 @@ The generator will scaffold a pre-commit lint that scans staged wiki content for
 - **Existing tools I already have set up:** ___
 
   (e.g., "I already use Obsidian", "I have a DigitalOcean droplet", "I'm comfortable with the terminal")
+
+- **Backup strategy for `~/.claude/SecondBrain/`** (this is critical data — disk failure loses it):
+  - [ ] Already covered by an existing whole-home backup (Time Machine, Backblaze, etc.)
+  - [ ] Sync to a cloud folder (iCloud, Dropbox, Google Drive, OneDrive) — specify which: ___
+  - [ ] Auto-commit to a private git repo (the build will scaffold a daily commit/push job) — repo URL: ___
+  - [ ] I'll set this up later
+  - [ ] Other: ___
 
 ---
 
