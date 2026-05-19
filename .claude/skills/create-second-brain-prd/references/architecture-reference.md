@@ -166,8 +166,26 @@ These rules belong in the wiki's `_schema.md`. They are what turn a directory of
 - **Contradiction handling**: when a new source contradicts existing content, the LLM does *not* silently overwrite. It records both, dated, in a `## Contradictions` section on the affected page (or a dedicated note in `Wiki/contradictions/`), and surfaces the conflict in the next ingest summary. You adjudicate; the wiki preserves both views until you do.
 - **Page lifecycle in frontmatter**: every page has `status: draft | stable | deprecated`. Drafts are working notes; stable pages can be cited confidently; deprecated pages stay (for history) but the agent treats them as untrustworthy when synthesizing.
 - **Stable page IDs**: page filenames are slugified once and never renamed; the display title can change but the slug doesn't. Cross-links use slugs. This prevents wiki rot when titles get tweaked.
-- **Git as audit trail**: the wiki lives in a git repo. Each ingest produces one commit with a structured message (`ingest: <source title>` + body listing touched pages). Reviewing what changed is `git diff`; rolling back a bad ingest is `git revert`. The log.md entry references the commit hash.
+- **Git as audit trail**: the wiki lives in a git repo. Each ingest produces one commit with a structured message (`wiki: ingest <type>/<slug>`, `wiki: file <slug>`, or `wiki: schema — <change>`). Reviewing what changed is `git diff`; rolling back a bad ingest is `git revert`. The log.md entry references the commit hash.
+- **`log.md` entry format** (mechanical, greppable):
+  ```
+  ## [YYYY-MM-DD] <type> | <Title>
+
+  <2–4 line summary>
+  Pages touched: [[slug-1]], [[slug-2]], ...
+  Commit: <sha>
+  ```
+  The `<type>` is one of a fixed vocabulary: **`ingest`** (per-source-type subdivisions in §Ingest workflows), **`wiki-file`** (write-back of an in-session synthesis), **`lint`** (notable lint-report findings worth a narrative), **`audit`** (notable audit findings), **`contradiction-resolved`** (an adjudication), **`seed`** (initial scaffolding), **`schema-change`** (a co-evolution edit to `_schema.md`). Greppable: `grep "^## \[" log.md | tail -10` gives recent activity. The fixed format is what makes `log.md` parseable by reviewers without an LLM in the loop.
 - **Write-back as a first-class operation**: high-effort answers the agent produces (comparisons, syntheses, analyses) can be filed as new wiki pages via an explicit `/wiki-file` skill. This is how exploration compounds — without it, the wiki only grows when you ingest external sources.
+- **Per-source-type sub-workflows — five-element template**. §7d (source types) typically has multiple checks (papers ≠ Slack threads ≠ PRs ≠ podcast transcripts). For each checked source type, the schema emits one sub-workflow following this exact template, so the agent has a copy-pasteable contract per type:
+  - **Raw location**: where the verbatim source lands under `raw_sources/`, with a stable slug convention (e.g. `raw_sources/articles/YYYY-MM-DD-<slug>.md`, `raw_sources/threads/YYYY-MM-DD-<channel>-<topic>.md`, `raw_sources/prs/<num>-<slug>.md`)
+  - **Entities updated**: which pages this source type usually touches (articles typically augment `concepts/*`; PRs typically touch `entities/*` and create `decisions/*`; Slack threads may also touch `team/<person>.md`)
+  - **Tags applied**: the controlled-vocabulary tags that fire for this source type (e.g. `#team-internal` is default for threads; `#decision` is default for PRs that represent architectural calls)
+  - **Log entry**: the `## [YYYY-MM-DD] ingest | <type> | <Title>` line that goes into `log.md`, with the per-type metadata bullet list (URL, participants, PR number, etc.)
+  - **Commit message**: `wiki: ingest <type>/<slug>` (subtype prefix matches the `raw_sources/<subtype>/` folder name)
+
+  Codify this template once in the schema, then expand it inline for each §7d source type the user checked. Don't write source-type-specific narrative prose — fill in the five fields.
+- **Trivia exemption from provenance**: not every claim needs `[source: ...]`. Things stated in `AGENTS.md` / `CLAUDE.md` / `docker-compose.yml` (or whatever the project's authoritative description file is) are trivial and don't require citation in the wiki. Examples: "Python is 3.13", "FastAPI is the API service", "alembic migrations live under `alembic/versions/`". The rule of thumb: if it's in the auto-loaded project file, the agent already knows it — citing it adds noise. The schema names the project's authoritative files explicitly so the rule is mechanical.
 - **Obsidian-compatible markdown** (the wiki should render natively in Obsidian even though the LLM is the primary editor):
   - **Wiki-links use `[[slug]]` syntax**, not standard markdown `[text](path)` links. Obsidian's graph view, backlinks, and quick-switcher all key off `[[]]`. The agent uses `[[]]` for every internal reference; standard markdown links are reserved for external URLs.
   - **YAML frontmatter as structured properties** (Obsidian renders these as a panel above the page). Standard frontmatter for every page: `title`, `aliases` (other names this page is known by), `status: draft | stable | deprecated`, `tags`, `sources` (list of citations), `created`, `updated`.
@@ -202,16 +220,30 @@ The shared wiki is a git repo, so existing git tooling does most of the work. Tw
 - **Strict (PR-gated)**: every ingest happens on a branch, a PR is opened with the touched pages summarized in the body, a human reviewer merges. Recommended for teams >3 people, regulated environments, or wikis where editorial quality matters.
 - **Optimistic (direct-to-main)**: agents commit directly. Append-only `log.md` always merges cleanly. `index.md` conflicts auto-resolve via section ordering (the schema fixes a canonical order). Entity-page conflicts spawn a `contradictions/` entry with both versions. Reviewers audit `log.md` periodically. Faster for small trusted teams.
 
-A `Wiki/.ingest-lock` file pattern can serve as a soft mutex during long ingests (created at ingest start, removed on commit, cleared by linter if older than N minutes — handles crashed ingests).
+**Soft mutex — `<wiki-folder>/.ingest-lock`.** A single ingest can take 10+ minutes end-to-end (raw capture → discussion with the user → multi-page edits → commit), so concurrent ingests are a real failure mode — even in single-user mode if the user opens two sessions, and especially in collaborative mode. The lock is a tiny gitignored file:
+
+```
+<wiki-folder>/.ingest-lock         # contents: <session-id> <ISO-timestamp>
+```
+
+Convention:
+- The `/wiki-ingest` skill writes the lock as the **second** step (right after receiving the source, before any raw capture).
+- Another agent that finds a lock younger than 30 minutes **aborts** and tells the user another ingest is in flight.
+- A lock older than 30 minutes is assumed to be from a crashed ingest and is overwritten.
+- The lock is deleted as the **last** step of a successful ingest, before commit.
+- The wiki linter clears stale locks as part of its nightly pass.
+- `.ingest-lock` is in the wiki's local `.gitignore` — it never reaches the shared repo.
 
 #### Personal-info pre-commit lint (defense in depth)
 
-The Memory Layer's location already prevents the worst class of leak (USER.md going public). But the LLM may still write a personal email, an absolute path, or a token into a wiki page. For shared-wiki mode, a pre-commit hook scans staged content for these patterns before allowing the commit:
-- Email addresses
-- Integration tokens / API keys (regex against known token formats)
-- Absolute filesystem paths (`/Users/...`, `/home/...`)
-- Account IDs from `~/.claude/SecondBrain/USER.md`
-- Team-defined patterns from the schema
+The Memory Layer's location already prevents the worst class of leak (USER.md going public). But the LLM may still write a personal email, an absolute path, or a token into a wiki page. For shared-wiki mode, a pre-commit hook scans staged content for these patterns before allowing the commit.
+
+**Scope depends on where the shared wiki repo lives.** The §8d question is two-axis, not one:
+
+- **Private to the team** (the project repo is private on GitHub/GitLab/internal — most engineering teams): scope the lint **narrowly to credentials only** — GitHub PATs (`ghp_`, `github_pat_`), Anthropic keys (`sk-ant-`), Slack tokens (`xox[abp]-`), Linear API keys (`lin_api_`), Google service-account JSON markers, AWS access keys (`AKIA…`), Supabase keys. **Don't** block emails, internal IPs, hostnames, filesystem paths, database names, or teammate names — those are normal team artifacts that appear in thread captures and PR descriptions, and blocking them creates more friction than safety. The narrow scope is a real-world finding: implementations that started with the broad scope ended up bypassing the hook for legitimate commits, which is worse than no hook at all.
+- **Public to the world** (the wiki is in a public repo, or could become one): scope the lint **broadly** — credentials *and* emails, absolute filesystem paths (`/Users/<you>/...`, `/home/<you>/...`), internal IP ranges (10.x, 172.16–31.x, 192.168.x), and team-defined PII patterns. The cost-of-friction tradeoff flips: a false positive on `john@company.com` is cheaper than leaking it to scrapers.
+
+The schema declares the chosen scope explicitly and the hook's regex list matches that declaration. If the user broadens or narrows it later, that's a schema change (co-evolution) and the hook regex updates in the same commit.
 
 If any match: commit blocked, the user reviews. This is a backstop, not a primary safety mechanism — the schema also instructs the LLM to write shared pages in role-based language ("the on-call engineer", "the project lead") rather than personal names where appropriate.
 
@@ -221,11 +253,13 @@ Users can have private thoughts on a shared page via `Wiki/_annotations/<usernam
 
 #### Schema variants
 
-A shared wiki uses a stricter schema:
-- Ingest workflow includes the review/PR step
-- Page-authorship attribution in frontmatter (`author` or `agent_for`) makes it possible to filter out a user's pages
-- Role-based language by default (team-configurable)
-- Tag vocabulary includes `#team-internal`, `#draft-pending-review`
+A shared wiki uses a stricter schema with explicit in-band signals for "who wrote this" and "has anyone reviewed it":
+
+- **Ingest workflow includes the review step** — strict mode = PR-gated (§8c); optimistic mode = direct-to-main with audit-after.
+- **`author_agent_for: <username>` frontmatter key** — present on agent-authored pages, omitted on hand-edited ones. When multiple agents edit one page, the most recent agent overwrites the value; git log is the source of truth for full authorship history. This key lets the auditor filter "pages no human has touched yet" without parsing commit metadata.
+- **`#draft-pending-review` tag (paired with `status: draft`)** — collaborative-mode signal that "an agent filed this page but no human has reviewed it." Agents apply this tag when filing under any condition where reasonable uncertainty exists (single-source claim, low-confidence synthesis). A human teammate drops the tag during review. The tag is **two-axis with `status`**: `status` tracks page maturity (draft → stable → deprecated); `#draft-pending-review` tracks human-attention state. Both can be true at once and the reviewer queue is `tags: contains #draft-pending-review`.
+- **Role-based language by default**: "the on-call engineer", "the project lead", "the dispatcher maintainer" — personal names appear on `team/<person>.md` pages and in `log.md` entries, not in entity/concept bodies. Makes pages durable across team-member turnover.
+- **Tag vocabulary includes** `#team-internal` (sensitive to the team but the repo is private), `#draft-pending-review` (described above), `#harness` (concerns the agent harness itself: hooks, settings, skills, MCPs — useful default for users whose Top Tasks or Memory Categories touch tooling improvements).
 
 ### Hooks (Context Persistence)
 Three lifecycle hooks in `.claude/hooks/`:
@@ -339,6 +373,20 @@ Wiki health has two failure modes — structural (broken links, orphans, missing
 
 #### Schema co-evolution
 When the linter or auditor repeatedly flags the same class of issue, the right fix is usually a schema change (a new convention, a new required field, a new ingest step). Document this loop: lint catches → user observes pattern → schema updates → future ingests prevent the issue. The wiki schema is supposed to drift; that's how the system improves.
+
+**Mechanical trigger** (the schema must declare this explicitly so it's not a vibes call): when the linter flags the same class of issue across **3+ pages within a 7-day window**, surface it in the next audit as a co-evolution candidate. Examples that historically warranted schema changes:
+
+- Pages about hooks/skills/settings kept failing the controlled-tag-vocabulary check → schema added `#harness` as a permitted tag.
+- `#type/concept` pages with empty `sources:` (pure syntheses) kept failing the "every page must cite a source" rule → schema relaxed the rule: empty `sources:` allowed on concept pages, linter warns instead of rejecting.
+
+**What is NOT open to schema co-evolution** (the schema declares these as immutable):
+
+- The two-layer split (Memory at `~/.claude/SecondBrain/`, Wiki at `<project>/<wiki-folder>/`). Architectural, not editorial.
+- The `[[slug]]` wiki-link convention. Obsidian compatibility is a hard requirement; breaking it loses graph view, backlinks, and quick-switcher.
+- The pull-not-push retrieval discipline (index-first, ~5–7 page cap). The performance and context-budget story depends on it.
+- The schema-file name (`_schema.md`). Don't rename to `CLAUDE.md` / `AGENTS.md` even via co-evolution — the collision rationale (auto-load semantics) does not change.
+
+Listing these immutables in the schema short-circuits debates and saves churn.
 
 ### Daily Reflection (Memory Curation)
 Scheduled script at `.claude/scripts/memory_reflect.py`:

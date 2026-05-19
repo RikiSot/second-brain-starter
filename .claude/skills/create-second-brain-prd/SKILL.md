@@ -96,8 +96,12 @@ The output PRD should have:
 - **Schema (`<wiki-folder>/_schema.md`)**: encode every discipline from *architecture-reference.md → Knowledge Layer → Schema disciplines*, tailored by the user's answers. **Do not name this file `CLAUDE.md` or `AGENTS.md`** — those filenames are reserved for the agent harness's auto-loaded project-instructions and would either silently inflate every session's context with the ~30 KB schema (if a future Claude Code release walks subdirectories) or simply mislead human readers. The `_` prefix matches the wiki's other meta files (`_index.md`, `_review_queue.md`, `_lint_report.md`, `_audit_report.md`).
   - Domain folders mirror 7b multi-select (one folder per checked use case)
   - Ingest workflow tailored to 7e (supervised vs batch)
-  - Per-source-type workflows when 7d has multiple checks (papers ≠ Slack threads ≠ PRs)
+  - Per-source-type workflows when 7d has multiple checks (papers ≠ Slack threads ≠ PRs) — follow the **5-element template** from *architecture-reference.md → Schema disciplines*: raw_location / entities-updated / tags-applied / log-entry / commit-message. Subdivide `raw_sources/` by source type (`raw_sources/articles/`, `raw_sources/threads/`, `raw_sources/prs/`, etc.) so the slug conventions in the template have matching folder homes.
   - Controlled tag vocabulary listed explicitly (the linter enforces this list)
+  - `.ingest-lock` mutex spec (see *architecture-reference.md → Collision avoidance*) — required even in personal mode, because two concurrent local sessions are common
+  - `log.md` entry format using the fixed-vocabulary types (`ingest`, `wiki-file`, `lint`, `audit`, `contradiction-resolved`, `seed`, `schema-change`)
+  - **Restate** the Memory-vs-Wiki retrieval decision table inside `_schema.md` even though the canonical version is in SOUL.md. The schema must be self-contained for a reviewer who reads it cold without SOUL.md in context.
+  - **Last section of `_schema.md` must be a "Quick reference" table** — a flat lookup: *"want to ingest an article? → §5.1"*, *"adding a new tag? → §4 + same-commit rule"*, *"conflicting claim? → §9"*, etc. One row per common task. This is the agent's TLDR when it doesn't want to re-read 500 lines of schema.
 - **SOUL.md additions** (the generator must add two instruction blocks):
   1. Wiki awareness — where `<wiki-folder>/index.md` is, when to consult it, the ~5–7 page-read cap per query
   2. Retrieval decision rule — Memory Search vs Wiki Navigation per the table in the architecture reference
@@ -129,7 +133,7 @@ The output PRD should have:
 **Phase 6: Skills (Starter Pack)**
 - Vault structure skill (teach agent their file organization, including Wiki conventions if Phase 2 was included)
 - If Phase 2 was included, a quartet of wiki skills:
-  - **`/wiki-ingest <source-path>`** — codifies the ingest workflow (read source → discuss takeaways → write summary page → update index → touch related pages → append log entry → commit)
+  - **`/wiki-ingest <source-path>`** — codifies the ingest workflow (read source → discuss takeaways → write summary page → update index → touch related pages → append log entry → commit). **Anti-pattern to warn against in the skill body**: when a seed/concept page wants to "reference the codebase", the agent often reaches for `[[libs/wh_engine/]]` or `[[.claude/skills/foo/]]` syntax. That syntax is for wiki-internal links to *other wiki pages*, not project paths — those links will always lint-fail as dangling. Codebase paths belong in the `sources:` frontmatter list (and optionally in a "Sources cited" body section as plain backticks). Wiki-links resolve to slugs of `.md` files under the wiki folder.
   - **`/wiki-query <question>`** — codifies the navigation discipline (read `index.md` → pick 1–3 candidates → read them → follow links if needed, capped at ~5–7 pages → answer with citations). Without this skill the agent improvises every time.
   - **`/wiki-file`** — files the current conversation back into the wiki as a new page (a comparison, synthesis, or analysis). This is what makes exploration compound.
   - **`/recall <topic>`** — unified retrieval entry point that hits both layers: Memory Search (RAG) for recent activity + Wiki Navigation (index) for synthesized current state. Returns a merged view and flags gaps ("N daily-log mentions but no wiki page — candidate for `/wiki-file`"). Encapsulates the SOUL.md decision rule so the user doesn't have to think about which layer to query.
@@ -210,13 +214,13 @@ The output PRD should have:
 - Use their memory categories to structure the vault folders in Phase 1
 - Their integration priority determines Phase 5 order
 - Use their Wiki use cases (7b — **multi-select**) to shape Phase 2: one domain folder per selected use case (work/, personal/, research/, reading/, team/), with a unified schema and per-domain extensions
-- Use their expected scale (7f) to choose flat vs hierarchical index in Phase 2 (Small/Moderate → flat `index.md`; Large → scaffold hierarchical indexes from day one)
+- Use their expected scale (7f) to decide **only** whether hierarchical indexes are scaffolded day-one. Day-one default for **Small / Moderate** is a single flat `index.md` for the whole wiki *and* a flat `_index.md` per domain folder — the linter watches the entry counts and surfaces a warning when `index.md` crosses ~200 entries or a domain `_index.md` crosses ~100. At that point the agent escalates to a hierarchical structure (split the offending index into sub-indexes). For **Large** scale, scaffold the hierarchical structure at Phase 2 time. The point: escalation is *mechanical and linter-driven*, not a planning decision the user makes upfront. Phase 2 wires this threshold into the linter (Phase 7).
 - Use their source types (7d) to define per-source-type ingest sub-workflows in the wiki schema — a paper ingest looks different from a Slack-thread ingest looks different from a PR review
 - Use their ingest style (7e) to set the default supervision level in the schema
 - If they declined a Wiki, skip Phase 2 and the wiki-related parts of Phases 4/6/7, and renumber phases accordingly
 - Map **Section 8 (Collaboration Mode)** answers concretely:
   - 8a = Personal only → `<wiki-folder>/` is gitignored by default; user can opt to commit later
-  - 8a = Collaborative → wiki folder is committed; Phase 2 encodes the 8c review policy in the schema and adds per-user annotation pattern; Phase 9 adds the personal-info pre-commit lint with patterns from 8d
+  - 8a = Collaborative → wiki folder is committed; Phase 2 encodes the 8c review policy in the schema and adds per-user annotation pattern; Phase 9 adds the personal-info pre-commit lint with patterns from 8d. **Scope the lint based on repo visibility** (see *architecture-reference.md → Personal-info pre-commit lint*): if the project repo is private to the team (default for engineering wikis), use the narrow credentials-only scope and ignore the broader patterns even if the user checked them in 8d — they create false-positive friction in normal team workflows. If the repo is public (or might become public), use the full §8d-checked set. When in doubt, ask the user explicitly during Phase 2 generation rather than guessing.
   - The Memory Layer is always at `~/.claude/SecondBrain/` regardless of 8a — structurally unable to leak into the project repo, so no toggle needed
   - Use the wiki folder name from 8b throughout (default `Wiki/`)
 - Use the **light project discovery** (workflow step 3) findings to make Phase 2 concrete: propose specific seed-page candidates by name with the existing docs cited as sources. Do not include doc *contents* in the PRD — the agent reads them directly when implementing. The PRD just names the candidates.
