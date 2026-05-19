@@ -37,7 +37,8 @@ Memory Layer  —  ~/.claude/SecondBrain/  (hot context, always loaded)
 
 Knowledge Layer  —  <project>/Wiki/  (synthesized state, queried on demand)
     index.md       Curated table of contents (the agent reads this first)
-    CLAUDE.md      Schema: domain folders, tag vocab, ingest workflow
+    _schema.md     Schema: domain folders, tag vocab, ingest workflow
+                   (named with _ to avoid clashing with the auto-loaded CLAUDE.md)
     <domains>/     One folder per use case (work, research, reading, team…)
     _review_queue.md, _lint_report.md, _audit_report.md
 

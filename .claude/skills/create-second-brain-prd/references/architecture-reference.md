@@ -79,7 +79,28 @@ Raw sources — your curated collection of source documents. Articles, papers, i
 
 The wiki — a directory of LLM-generated markdown files. Summaries, entity pages, concept pages, comparisons, an overview, a synthesis. The LLM owns this layer entirely. It creates pages, updates them when new sources arrive, maintains cross-references, and keeps everything consistent. You read it; the LLM writes it.
 
-The schema — a document (e.g. CLAUDE.md for Claude Code or AGENTS.md for Codex) that tells the LLM how the wiki is structured, what the conventions are, and what workflows to follow when ingesting sources, answering questions, or maintaining the wiki. This is the key configuration file — it's what makes the LLM a disciplined wiki maintainer rather than a generic chatbot. You and the LLM co-evolve this over time as you figure out what works for your domain.
+The schema — `<wiki-folder>/_schema.md`. This file tells the LLM how the wiki is structured, what the conventions are, and what workflows to follow when ingesting sources, answering questions, or maintaining the wiki. It is the key configuration file — what makes the LLM a disciplined wiki maintainer rather than a generic chatbot. You and the LLM co-evolve it over time as you figure out what works for your domain.
+
+**Why `_schema.md`, not `CLAUDE.md` or `AGENTS.md`.** Those filenames are reserved by the agent harness for auto-loaded *project* instructions (Claude Code, Codex/Aider respectively). A wiki schema is the opposite of that — it's reference material read **on demand** when the agent is ingesting / filing / navigating, not prepended to every session. Naming it `CLAUDE.md` invites two failures: (1) future Claude Code versions that walk subdirectories would silently inflate every session by ~30 KB, and (2) even today, human readers see `Wiki/CLAUDE.md` and reasonably assume it's the project instructions, which it isn't. The `_` prefix groups it with the wiki's other meta files (`_index.md`, `_review_queue.md`, `_lint_report.md`, `_audit_report.md`).
+
+**Migration for wikis generated before this rename.** If you already have `<wiki-folder>/CLAUDE.md`, three steps:
+
+```bash
+# 1. Rename the file
+git mv <wiki-folder>/CLAUDE.md <wiki-folder>/_schema.md
+
+# 2. Fix any [[wiki-links]] pointing at the old name
+#    (sed is fine — these links are mechanical)
+find <wiki-folder> -name '*.md' -exec sed -i '' \
+  -e 's/\[\[CLAUDE\.md\]\]/[[_schema.md]]/g' \
+  -e 's/\[\[CLAUDE\]\]/[[_schema]]/g' {} +
+
+# 3. Log the schema change so future readers know why the name moved
+echo "$(date +%F)  schema: renamed CLAUDE.md → _schema.md (avoid collision with Claude Code's auto-loaded project file)" \
+  >> <wiki-folder>/log.md
+```
+
+The agent's `/wiki-query` and `/wiki-ingest` skills should also be updated to reference `_schema.md` if they were generated before the rename (Phase 6 of the PRD).
 
 #### Layout — domain folders + tags
 
@@ -89,7 +110,7 @@ Recommended structure:
 
 ```
 Wiki/
-  CLAUDE.md                 ← the schema
+  _schema.md                ← the schema (queried on demand; named with _ to avoid collision with the auto-loaded CLAUDE.md / AGENTS.md project file)
   index.md                  ← top-level index (categories + pointers)
   log.md                    ← chronological append-only log
   _lint_report.md           ← linter output
@@ -139,7 +160,7 @@ If the wiki ever outgrows even hierarchical navigation (thousands of pages, or q
 
 #### Schema disciplines
 
-These rules belong in the wiki's schema (its CLAUDE.md / AGENTS.md). They are what turn a directory of markdown into a disciplined knowledge base.
+These rules belong in the wiki's `_schema.md`. They are what turn a directory of markdown into a disciplined knowledge base.
 
 - **Source provenance**: every non-trivial claim cites the source it came from, using a stable convention (e.g. `[source: 2026-04-pglatency-article#section-3]`). Uncited claims are linter-flagged. This makes "where did we get that?" answerable in seconds.
 - **Contradiction handling**: when a new source contradicts existing content, the LLM does *not* silently overwrite. It records both, dated, in a `## Contradictions` section on the affected page (or a dedicated note in `Wiki/contradictions/`), and surfaces the conflict in the next ingest summary. You adjudicate; the wiki preserves both views until you do.

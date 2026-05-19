@@ -93,7 +93,7 @@ The output PRD should have:
 - **Skip if Section 7a = No.** All wiki-specific work in later phases is also skipped.
 - **Location**: `<project>/<wiki-folder>/` from Section 8b (default `Wiki/`). Always inside the project's working directory, never a separate repo.
 - **Layout**: follow the rule in *architecture-reference.md → Knowledge Layer → Layout*. Inputs are 7b (use case count) and 7f (scale). Don't restate the rule in the PRD — reference it.
-- **Schema (`<wiki-folder>/CLAUDE.md`)**: encode every discipline from *architecture-reference.md → Knowledge Layer → Schema disciplines*, tailored by the user's answers:
+- **Schema (`<wiki-folder>/_schema.md`)**: encode every discipline from *architecture-reference.md → Knowledge Layer → Schema disciplines*, tailored by the user's answers. **Do not name this file `CLAUDE.md` or `AGENTS.md`** — those filenames are reserved for the agent harness's auto-loaded project-instructions and would either silently inflate every session's context with the ~30 KB schema (if a future Claude Code release walks subdirectories) or simply mislead human readers. The `_` prefix matches the wiki's other meta files (`_index.md`, `_review_queue.md`, `_lint_report.md`, `_audit_report.md`).
   - Domain folders mirror 7b multi-select (one folder per checked use case)
   - Ingest workflow tailored to 7e (supervised vs batch)
   - Per-source-type workflows when 7d has multiple checks (papers ≠ Slack threads ≠ PRs)
