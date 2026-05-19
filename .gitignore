@@ -16,3 +16,10 @@ __pycache__/
 
 # Generated plans
 .agent/
+
+# Locally installed skills — only the core create-second-brain-prd skill
+# ships with this repo. Everything else is per-machine and gets installed
+# by whatever tool the user prefers.
+.claude/skills/excalidraw-diagram
+.agents/
+skills-lock.json
