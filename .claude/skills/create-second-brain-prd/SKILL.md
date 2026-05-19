@@ -31,7 +31,7 @@ Generate a personalized Product Requirements Document for building an AI Second 
    - `git log -5 --oneline` for recent commit themes
 
    What to produce (one short paragraph + a list — keep it tight; goes into the PRD's Phase 2 personalization notes):
-   - One-sentence project description ("Python+FastAPI backend for an backend service; recently active on auth and Postgres tuning")
+   - One-sentence project description (e.g. "Python+FastAPI backend service; recently active on auth and Postgres tuning")
    - 3–7 candidate seed entities (the agent-level concepts the wiki should index — auth, billing, postgres, etc.)
    - Existing docs that should be cited as sources by those seed pages
 

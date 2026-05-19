@@ -1,6 +1,6 @@
 # My Second Brain - Requirements Template
 
-> Fill this out during the workshop (Section 1.4). Your answers feed directly into the `/create-second-brain-prd <path to this file>` command, which generates your personalized build plan.
+> Fill this out, then run `/create-second-brain-prd <path to this file>` to generate your personalized build plan. A fully-filled example is in `example-my-second-brain-requirements.md` next to this file — copy this blank template, don't edit it in place.
 
 ---
 
@@ -9,7 +9,7 @@
 - **Name:** ___
 - **Role/Title:** ___
 - **What I do daily** (1-2 sentences): ___
-- **Timezone:** ___
+- **Timezone:** ___ (IANA format, e.g. `America/New_York`, `Europe/London`, `Asia/Tokyo`)
 
 ---
 
@@ -17,13 +17,13 @@
 
 Check every platform you actively use and fill in the specific tool:
 
-- [x] Email (e.g., Gmail, Outlook): Gmail
-- [x] Calendar (e.g., Google Calendar, Outlook Calendar): Google Calendar
-- [x] Task Management (e.g., Asana, Linear, Todoist, Jira): Linear
-- [x] Chat/Messaging (e.g., Slack, Discord, Teams): Slack
-- [x] Notes/Documents (e.g., Notion, Obsidian, Google Docs): Obsidian
-- [x] Cloud Storage (e.g., Google Drive, Dropbox, OneDrive): Google Drive
-- [x] Code Hosting (e.g., GitHub, GitLab): GitHub
+- [ ] Email (e.g., Gmail, Outlook): ___
+- [ ] Calendar (e.g., Google Calendar, Outlook Calendar): ___
+- [ ] Task Management (e.g., Asana, Linear, Todoist, Jira): ___
+- [ ] Chat/Messaging (e.g., Slack, Discord, Teams): ___
+- [ ] Notes/Documents (e.g., Notion, Obsidian, Google Docs): ___
+- [ ] Cloud Storage (e.g., Google Drive, Dropbox, OneDrive): ___
+- [ ] Code Hosting (e.g., GitHub, GitLab): ___
 - [ ] Community (e.g., Circle, Discord server, Mighty Networks): ___
 - [ ] CRM (e.g., HubSpot, Salesforce, Pipedrive): ___
 - [ ] Other: ___
@@ -45,6 +45,9 @@ Examples:
 
 1. ___
 2. ___
+3. ___
+4. ___
+5. ___
 
 ---
 
@@ -53,7 +56,7 @@ Examples:
 ### 4a. How bold should your agent be?
 
 - [ ] **Observer** - Notify only, never take action
-- [x] **Advisor** - Draft things for my review, but never send or post
+- [ ] **Advisor** - Draft things for my review, but never send or post
 - [ ] **Assistant** - Act on low-risk items (log notes, organize files), ask for high-risk
 - [ ] **Partner** - Act autonomously on most things, ask only for irreversible actions
 
@@ -95,7 +98,7 @@ Beyond notifications, do you want to *talk back* to the agent via a chat platfor
 
 The heartbeat can track 3–5 daily "pillars" (e.g., main project, learning, health). It archives yesterday's checklist, creates a fresh one each morning, and nudges late in the day for unchecked items. Inspired by Atomic Habits.
 
-- [x] **Enabled** (default) — pillars filled in during Phase 7 of the build
+- [ ] **Enabled** (default) — pillars filled in during Phase 7 of the build
 - [ ] **Disabled** — skip the habits feature entirely
 
 ---
@@ -104,11 +107,11 @@ The heartbeat can track 3–5 daily "pillars" (e.g., main project, learning, hea
 
 What should your agent NEVER do without explicit permission?
 
-- [x] Send emails or messages on my behalf
-- [x] Post to social media
-- [x] Modify files outside the memory vault
-- [x] Access financial data or make purchases
-- [x] Delete anything
+- [ ] Send emails or messages on my behalf
+- [ ] Post to social media
+- [ ] Modify files outside the memory vault
+- [ ] Access financial data or make purchases
+- [ ] Delete anything
 - [ ] Other: ___
 
 ---
@@ -117,14 +120,14 @@ What should your agent NEVER do without explicit permission?
 
 What types of knowledge matter most to you? Check all that apply and add your own:
 
-- [x] Meeting notes and decisions
-- [x] Project status and progress
+- [ ] Meeting notes and decisions
+- [ ] Project status and progress
 - [ ] Client/customer information
-- [x] Research and learning notes
-- [x] Personal goals and habits
-- [x] Content ideas and drafts
-- [x] Team context (who does what, preferences, timezones)
-- [x] New architectural improvements and findings. How to be a better developer, new techniques found, harness.
+- [ ] Research and learning notes
+- [ ] Personal goals and habits
+- [ ] Content ideas and drafts
+- [ ] Team context (who does what, preferences, timezones)
+- [ ] Other: ___
 
 ---
 
@@ -237,8 +240,8 @@ The generator will scaffold a pre-commit lint that scans staged wiki content for
 
 ## 9. Infrastructure
 
-- **Operating System:** [ ] Windows [x] macOS [ ] Linux
-- **Deployment:** [x] Local only [ ] Local + cloud server (VPS)
+- **Operating System:** [ ] Windows [ ] macOS [ ] Linux
+- **Deployment:** [ ] Local only [ ] Local + cloud server (VPS)
 - **Existing tools I already have set up:** ___
 
   (e.g., "I already use Obsidian", "I have a DigitalOcean droplet", "I'm comfortable with the terminal")
@@ -256,8 +259,9 @@ The generator will scaffold a pre-commit lint that scans staged wiki content for
 
 Rank your top 3 integrations to build first (from your answers in Section 2):
 
-1. Linear (task management)
-2. Slack (chat/messaging)
+1. ___
+2. ___
+3. ___
 
 ---
 
