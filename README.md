@@ -1,144 +1,166 @@
 # Build Your AI Second Brain with Claude Code
 
-A skill for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) that generates a personalized Product Requirements Document (PRD) for building your own AI second brain - a proactive, persistent AI assistant that knows your context, remembers across sessions, and keeps you informed.
+A [Claude Code](https://docs.anthropic.com/en/docs/claude-code) skill that turns a short requirements template into a **personalized, phased build plan** for your own AI second brain — a proactive, persistent assistant that knows your context, remembers across sessions, and can be either fully personal or shared with a team.
 
-**Watch the overview:** [How I Built My AI Second Brain with Claude Code](https://youtube.com/@ColeMedin) (YouTube)
+> Built on the foundation of [Cole Medin's second-brain-starter](https://github.com/coleam00/second-brain-starter) and extended with a separate Knowledge / Wiki layer, collaboration mode, an explicit research checklist, and tighter scheduling controls — drawing on [Karpathy's gist on personal AI assistants](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f). See [Credits](#credits--inspiration) for full attribution.
 
-## What This Does
+---
 
-You fill out a simple requirements template describing your tools, workflow, and preferences. Then Claude Code generates a phased build plan tailored to your setup - covering memory, integrations, skills, a proactive heartbeat, chat interface, and security hardening.
+## What this kit adds on top of the original
 
-The generated PRD gives you (or your coding agent) a step-by-step blueprint for building a second brain that:
+If you've seen Cole's starter, here's what's different here:
 
-- **Remembers** across sessions - decisions, preferences, context, all in markdown files
-- **Connects** to your platforms - Gmail, Slack, Calendar, Asana, Linear, GitHub, and more
-- **Proactively monitors** your email, calendar, and tasks every 30 minutes
-- **Chats** with you through Slack (or Discord, or any messaging platform)
-- **Searches** months of memory with hybrid keyword + semantic search
-- **Drafts** replies in your voice using RAG on your past messages
-- **Tracks habits** with daily nudges inspired by Atomic Habits
+- **Two-layer architecture.** The original kit had a single Memory layer. This fork promotes the wiki into its own **Knowledge Layer**, with index-driven navigation and a controlled tag vocabulary. Memory = hot context (always loaded); Knowledge = synthesized state (queried on demand).
+- **Location split.** Memory Layer lives at `~/.claude/SecondBrain/` (user-global, structurally unable to leak into any project repo). Wiki lives at `<project>/Wiki/` (per-project, optionally team-shared).
+- **Collaboration mode** (new §8). Personal-only wikis are gitignored by default. Team wikis are committed, gain a PR review policy, per-user annotations, and a pre-commit personal-info lint as defense in depth.
+- **Per-platform research checklist.** The PRD now contains a mandatory five-row table per platform (auth / SDK / endpoints / gotchas / rate limits) so the generated plan is implementation-ready, not generic.
+- **Scheduling is user-driven, not defaulted.** Active hours (§4b), heartbeat cadence (§4c), notification channels (§4d), two-way chat opt-in (§4e), and habit tracking (§4f) are explicit. The PRD wires the user's exact values into Phase 7 (heartbeat) and Phase 10 (scheduler).
+- **Chat interface is gated on intent, not stack.** Having Slack in §2 no longer auto-enables a chatbot — Phase 8 is skipped unless §4e opts in.
+- **Backup strategy is explicit** (§9): already-covered / cloud-sync / git auto-commit / decide-later. Phase 10 wires whichever you pick.
+- **10 sections in the template, 10 phases in the PRD** (was 8 / 9).
+
+---
+
+## Architecture at a Glance
+
+![Architecture](SecondBrainArchitecture.png)
+
+```
+Memory Layer  —  ~/.claude/SecondBrain/  (hot context, always loaded)
+    SOUL.md        Agent personality, values, boundaries
+    USER.md        Your profile, accounts, preferences
+    MEMORY.md      Key decisions, lessons, active projects
+    HEARTBEAT.md   Proactive monitoring state
+    HABITS.md      Daily pillars (optional, §4f)
+    daily/         Timestamped session logs
+    drafts/        active / sent / expired
+
+Knowledge Layer  —  <project>/Wiki/  (synthesized state, queried on demand)
+    index.md       Curated table of contents (the agent reads this first)
+    CLAUDE.md      Schema: domain folders, tag vocab, ingest workflow
+    <domains>/     One folder per use case (work, research, reading, team…)
+    _review_queue.md, _lint_report.md, _audit_report.md
+
+Hooks            SessionStart / PreCompact / SessionEnd
+Integrations     Python CLI wrappers — LLM never sees API keys
+Heartbeat        Python gathers data → Claude reasons → notifications
+Search           Hybrid RAG (FastEmbed + SQLite/Postgres) over Memory
+                 Index-driven navigation over Knowledge
+```
+
+See `WhyBuildYourOwnSecondBrain.png` for the security argument (lethal trifecta, why a personal system).
+
+---
 
 ## Quick Start
 
-### 1. Install the Skill
-
-Copy the `.claude/skills/create-second-brain-prd/` directory into your project:
+### 1. Get the skill
 
 ```bash
 # Clone this repo
-git clone https://github.com/coleam00/second-brain-starter.git
+git clone https://github.com/rikisot/second-brain-starter.git
 
-# Copy the skill into your project
+# Or copy just the skill into an existing project:
 cp -r second-brain-starter/.claude/skills/create-second-brain-prd \
       your-project/.claude/skills/create-second-brain-prd
 ```
 
-Or just copy the `.claude/` folder from this repo into an existing project.
-
-### 2. Fill Out the Requirements Template
-
-Copy the template to your workspace and fill it out:
+### 2. Fill out the requirements template
 
 ```bash
 cp .claude/skills/create-second-brain-prd/my-second-brain-requirements.md \
    ./my-second-brain-requirements.md
 ```
 
-The template has 8 sections:
+The template has **10 sections**:
 
-1. **About You** - Name, role, timezone
-2. **Your Platforms** - Which tools you use (Gmail, Slack, Linear, etc.)
-3. **Top Tasks** - 3-5 things you want AI to handle proactively
-4. **Proactivity Level** - Observer, Advisor, Assistant, or Partner
-5. **Security Boundaries** - What the agent should never do without permission
-6. **Memory Categories** - What types of knowledge matter to you
-7. **Infrastructure** - OS, local vs. VPS deployment
-8. **Integration Priority** - Which 3 integrations to build first
+| § | Section | What it controls |
+|---|---|---|
+| 1 | About You | Name, role, timezone |
+| 2 | Platforms | Which tools (Gmail, Slack, Linear, GitHub…) |
+| 3 | Top Tasks | 3–5 things you want handled proactively |
+| 4 | Proactivity & Schedule | a) level, b) hours, c) cadence, d) channels, e) two-way chat, f) habits |
+| 5 | Security Boundaries | What the agent can never do without permission |
+| 6 | Memory Categories | What types of knowledge matter to you |
+| 7 | Wiki / Knowledge Layer | a) include?, b) use cases, c) sources, d) ingest style, e) scale |
+| 8 | Collaboration Mode | a) personal vs shared, b) folder name, c) review policy, d) personal-info patterns |
+| 9 | Infrastructure | OS, local vs VPS, backup strategy |
+| 10 | Integration Priority | Which 3 to build first |
 
-See `example-my-second-brain-requirements.md` in the skill directory for a completed example.
+A fully-loaded example (team-lead persona, collaborative wiki, two-way Slack, git backup) is at `.claude/skills/create-second-brain-prd/example-my-second-brain-requirements.md`.
 
-### 3. Generate Your PRD
+### 3. Generate your PRD
 
-Open Claude Code in your project and run:
+In Claude Code:
 
 ```
 /create-second-brain-prd ./my-second-brain-requirements.md
 ```
 
-Claude will:
-1. Read your requirements
-2. Load the architecture reference blueprint
-3. Research every tool and API in your stack via web search
-4. Generate a personalized 9-phase PRD at `.agent/plans/second-brain-prd.md`
+The skill will:
 
-### 4. Build It
+1. Read your requirements.
+2. Do a light scan of the current project (only if you opted into a wiki) to suggest seed pages that **synthesize** existing docs rather than duplicate them.
+3. Research every tool in your stack via web search and emit a **Per-Platform Research Findings** table (auth / SDK / endpoints / gotchas / rate limits).
+4. Write a phased PRD to `.agent/plans/second-brain-prd.md`.
 
-Follow the phases in your PRD. Each phase includes:
-- What to build and why
-- Key files to create (with paths)
-- Dependencies on previous phases
-- Complexity estimate
-- Personalization notes based on your answers
+### 4. Build it
 
-The recommended build order:
+The generated PRD has **10 phases**:
 
-| Phase | What | Complexity |
-|-------|------|------------|
-| 1 | Memory Layer (SOUL.md, USER.md, MEMORY.md, daily logs) | Low |
-| 2 | Hooks (SessionStart, PreCompact, SessionEnd) | Medium |
-| 3 | Memory Search (hybrid keyword + semantic) | Medium |
-| 4 | Integrations (your top 3 platforms) | Medium each |
-| 5 | Skills (vault structure + custom skills) | Low-Medium |
-| 6 | Proactive Systems (heartbeat + daily reflection) | High |
-| 7 | Chat Interface (Slack/Discord bot) | High |
-| 8 | Security Hardening (sanitization, guardrails) | Medium |
-| 9 | Deployment (local scheduler or VPS) | Medium |
+| # | Phase | Complexity |
+|---|---|---|
+| 1 | Memory Layer (`~/.claude/SecondBrain/`) | Low |
+| 2 | Knowledge Layer / Wiki (skipped if §7a = No) | Low–Medium |
+| 3 | Hooks (SessionStart, PreCompact, SessionEnd) | Medium |
+| 4 | Search & Retrieval (Memory RAG + Wiki navigation) | Medium |
+| 5 | Integrations (your top 3 first) | Medium each |
+| 6 | Skills (vault + `/recall`, `/wiki-ingest`, `/wiki-query`, `/wiki-file`) | Low–Medium |
+| 7 | Proactive Systems (heartbeat, reflection, wiki lint/audit, drafts, habits) | High |
+| 8 | Chat Interface (only if §4e opted in) | High |
+| 9 | Security Hardening (sanitization, guardrails, personal-info lint if shared) | Medium |
+| 10 | Deployment (scheduler + backup wiring) | Medium |
 
-## Architecture Overview
+Each phase includes what to build, key file paths, dependencies, complexity, and personalization notes derived from your answers.
 
-The second brain is built on Claude Code and the Claude Agent SDK. No massive framework - just markdown files, Python scripts, and an Obsidian vault.
+---
 
-```
-Memory Layer (center of everything)
-    SOUL.md - Agent personality, values, boundaries
-    USER.md - Your profile, accounts, preferences
-    MEMORY.md - Key decisions, lessons, active projects
-    daily/YYYY-MM-DD.md - Timestamped session logs
+## Personal vs. Team Mode
 
-Hooks (context persistence)
-    SessionStart - Loads memory into every conversation
-    PreCompact - Saves context before auto-compaction
-    SessionEnd - Captures decisions on exit
+The fork's biggest addition. You pick in §8a:
 
-Integrations (platform connections)
-    Python CLI wrapper pattern - LLM never sees API keys
-    query.py gmail list / query.py asana overdue / etc.
+| Mode | Wiki Location | Git | Review | Personal Info Lint |
+|---|---|---|---|---|
+| **Personal only** | `<project>/Wiki/` | gitignored | none | n/a |
+| **Collaborative** | `<project>/Wiki/` | committed | policy from §8c (PR-gated or optimistic) | pre-commit hook from §8d patterns |
 
-Skills (extensible capabilities)
-    Progressive disclosure - metadata always loaded, full instructions on demand
+The **Memory Layer is always personal** — it lives at `~/.claude/SecondBrain/` regardless. There's no toggle, because it's structurally outside any project repo.
 
-Heartbeat (proactive monitoring)
-    Python gathers data -> Claude reasons -> notifications sent
-    ~$0.05/run vs $0.38 with MCP tool calls
+---
 
-Memory Search (hybrid RAG)
-    FastEmbed (local ONNX) + SQLite/Postgres
-    70% vector + 30% keyword = best of both worlds
-```
+## Proactivity Levels (§4a)
 
-## Proactivity Levels
-
-Your choice in the requirements template shapes the entire system:
-
-| Level | What It Does |
-|-------|-------------|
-| **Observer** | Notifications only. Never takes action. |
-| **Advisor** | Drafts emails/messages for your review. Tracks habits with suggestions. |
-| **Assistant** | Auto-organizes files, auto-logs decisions. Asks for anything external. |
+| Level | What it does |
+|---|---|
+| **Observer** | Notify only. Never takes action. |
+| **Advisor** | Drafts emails/messages for review. Habit suggestions, no auto-check. |
+| **Assistant** | Auto-organizes files, auto-logs decisions, auto-checks objective habits. Asks for anything external. |
 | **Partner** | Sends low-risk messages, completes routine tasks. Asks only for irreversible actions. |
 
-## Learn More
+§4a is mapped to concrete heartbeat behaviors in Phase 7.
 
-- **Full workshop:** Join the [Dynamous community](https://dynamous.ai) for a 4-hour hands-on workshop covering every module
-- **Claude Agent SDK:** [Documentation](https://docs.anthropic.com/en/docs/agents-and-tools/claude-code/sdk)
-- **Obsidian:** [obsidian.md](https://obsidian.md)
+---
+
+## What the Skill Does Not Do
+
+This is a **generator**, not the second brain itself. It produces a PRD; you (or your coding agent) implement the phases. The four wiki skills the PRD references (`/recall`, `/wiki-ingest`, `/wiki-query`, `/wiki-file`) get built **inside your generated system** in Phase 6 — they aren't part of this starter kit.
+
+---
+
+## Credits & Inspiration
+
+- **Original starter kit this is built on:** [Cole Medin](https://github.com/coleam00) — [coleam00/second-brain-starter](https://github.com/coleam00/second-brain-starter). The foundation: memory layer, hooks pattern, integration wrapper pattern, heartbeat concept. The original `create-second-brain-prd` skill scaffold (template + PRD generator workflow) is Cole's; this repo extends it.
+- **Extensions in this repo** by [@rikisot](https://github.com/rikisot): Knowledge Layer / Wiki, collaboration mode, location split (Memory at `~/.claude/SecondBrain/` vs Wiki at `<project>/Wiki/`), per-platform research checklist, explicit scheduling controls (§4b–§4f), backup wiring (§9), and the four wiki sub-skills the generated system gets (`/recall`, `/wiki-ingest`, `/wiki-query`, `/wiki-file`).
+- **Conceptual inspiration:** [Karpathy's personal AI assistant gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) for the index-driven knowledge-base pattern and the synthesis-over-duplication principle that underpins the Knowledge Layer.
+- **Workshop:** [Dynamous community](https://dynamous.ai) — 4-hour hands-on workshop covering every module.
+- **Underlying tools:** [Claude Agent SDK](https://docs.anthropic.com/en/docs/agents-and-tools/claude-code/sdk), [Obsidian](https://obsidian.md), [FastEmbed](https://github.com/qdrant/fastembed).
